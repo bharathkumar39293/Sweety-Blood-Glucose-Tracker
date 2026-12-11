@@ -21,9 +21,28 @@ From this directory, copy `.env.example` to `.env` and replace `YOUR_LOCAL_PASSW
 
 ```env
 DATABASE_URL="postgresql://sweety:YOUR_LOCAL_PASSWORD@localhost:55432/sweety_glucose?schema=public"
+TEST_DATABASE_URL="postgresql://sweety:YOUR_LOCAL_PASSWORD@localhost:55432/sweety_glucose_test?schema=public"
+CLIENT_ORIGIN="http://localhost:5173"
+JWT_SECRET="replace-with-a-unique-random-secret"
+CSRF_SECRET="replace-with-a-different-unique-random-secret"
+NODE_ENV="development"
 ```
 
 URL-encode any special characters in the password. `.env` is ignored by Git; do not commit real credentials.
+
+Generate `JWT_SECRET` and `CSRF_SECRET` independently; do not reuse either value. For each secret, generate 32 random bytes encoded as base64:
+
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+```
+
+`CLIENT_ORIGIN` must be the exact frontend origin, including scheme and port. Credentialed CORS must allow only this origin, never `*`.
+
+The authentication design uses a one-hour JWT in an `HttpOnly`, `SameSite=Lax`, `Path=/` cookie with a matching one-hour `Max-Age`. Set `Secure` in production. Never return the JWT in a response body or expose it to frontend JavaScript.
+
+After each successful registration or login, issue a fresh CSRF token bound to that JWT's `jti`; do not reuse an anonymous token. Store the signed double-submit token in a separate JavaScript-readable (not `HttpOnly`) cookie. For authenticated state-changing requests, verify its HMAC signature with `CSRF_SECRET`, compare the submitted custom-header token with the cookie token using a constant-time comparison, and require an exact `Origin` match to `CLIENT_ORIGIN`. Registration and login must also require an exact `Origin` match. The CSRF token is not the JWT. Logout clears both the JWT and CSRF cookies; because the JWT is stateless, a copied token remains valid until its one-hour expiry.
+
+Integration-test setup must perform all safety checks before constructing a Prisma client or opening any database connection. Require `NODE_ENV=test` and `TEST_DATABASE_URL`; fail if either is missing or malformed. Parse the test URL and require its database name to be exactly `sweety_glucose_test`; reject a URL that matches `DATABASE_URL` or targets `sweety_glucose`. Never fall back to `DATABASE_URL`. Run migrations, cleanup, or other destructive test setup only after these checks pass. Create the test database separately before integration tests are introduced.
 
 Generate the Prisma Client and verify the database connection:
 
@@ -32,4 +51,4 @@ npm run prisma:generate
 npm run db:check
 ```
 
-The connection check runs `SELECT 1` and disconnects afterward. The Prisma schema intentionally has no models yet; no tables or migrations are created by these commands.
+The connection check runs `SELECT 1` and disconnects afterward. The Prisma schema defines `User` and `GlucoseReading`; the initial migration has been applied to the configured development database.
