@@ -8,3 +8,33 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+enum TimeSlot {
+  MORNING
+  AFTER_BREAKFAST
+  AFTER_LUNCH
+  AFTER_DINNER
+}
+
+model User {
+  id           String          @id @default(uuid()) @db.Uuid
+  name         String
+  email        String          @unique
+  passwordHash String
+  readings     GlucoseReading[]
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+}
+
+model GlucoseReading {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  readingDate DateTime @db.Date
+  timeSlot    TimeSlot
+  value       Int
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([userId, readingDate, timeSlot])
+}
