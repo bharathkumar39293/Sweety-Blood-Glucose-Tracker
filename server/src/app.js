@@ -5,12 +5,18 @@ import {
   LoginServiceError,
   RegistrationServiceError,
 } from './services/auth.service.js'
+import { ReadingServiceError } from './services/readings.service.js'
 import { createAuthRouter } from './routes/auth.routes.js'
+import { createReadingsRouter } from './routes/readings.routes.js'
 
 const app = express()
 const clientOrigin = process.env.CLIENT_ORIGIN
 
-app.use(cors({ origin: clientOrigin || false, credentials: true }))
+app.use(cors({
+  origin: clientOrigin || false,
+  credentials: true,
+  allowedHeaders: ['Content-Type', 'X-CSRF-Token'],
+}))
 app.use(express.json())
 app.use(cookieParser())
 
@@ -19,6 +25,7 @@ app.get('/api/health', (req, res) => {
 })
 
 app.use('/api/auth', createAuthRouter({ clientOrigin }))
+app.use('/api/readings', createReadingsRouter({ clientOrigin }))
 
 app.use((error, req, res, next) => {
   if (res.headersSent) {
@@ -32,6 +39,15 @@ app.use((error, req, res, next) => {
 
   if (error instanceof LoginServiceError) {
     return res.status(401).json({ code: error.code, error: error.message })
+  }
+
+  if (error instanceof ReadingServiceError) {
+    const status = {
+      DAILY_LIMIT: 400,
+      READING_NOT_FOUND: 404,
+      SLOT_ALREADY_EXISTS: 409,
+    }[error.code] ?? 400
+    return res.status(status).json({ code: error.code, error: error.message })
   }
 
   if (error?.type === 'entity.parse.failed') {

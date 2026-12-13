@@ -48,6 +48,12 @@ The API exposes `POST /api/auth/register` with `{ "name", "email", "password" }`
 
 The `csrf_token` cookie is readable by the browser client. Send its value in the `X-CSRF-Token` header for logout and other authenticated state-changing requests. Browser requests must include credentials and use the exact configured `CLIENT_ORIGIN`; logout returns `204` and clears both cookies.
 
+## Glucose readings API
+
+All reading endpoints require the authenticated `access_token` cookie. `GET /api/readings` lists the current user's readings, and `GET /api/readings/:id` retrieves one of their readings. `POST /api/readings` creates a reading from `{ "date": "YYYY-MM-DD", "timeSlot": "MORNING", "value": 100 }`. `PATCH /api/readings/:id` updates any subset of `date`, `timeSlot`, and `value`; `DELETE /api/readings/:id` deletes the reading. Every write also requires the `csrf_token` cookie, a matching `X-CSRF-Token` header, and the exact configured `CLIENT_ORIGIN`.
+
+Valid `timeSlot` values are `MORNING`, `AFTER_BREAKFAST`, `AFTER_LUNCH`, and `AFTER_DINNER`. Dates are date-only values stored at UTC midnight; future-date validation uses the current UTC calendar date. Values must be whole numbers from 40 through 600 mg/dl. A user can have only one reading per slot per date and no more than four readings per date.
+
 Integration-test setup must perform all safety checks before constructing a Prisma client or opening any database connection. Require `NODE_ENV=test` and `TEST_DATABASE_URL`; fail if either is missing or malformed. Parse the test URL and require its database name to be exactly `sweety_glucose_test`; reject a URL that matches `DATABASE_URL` or targets `sweety_glucose`. Never fall back to `DATABASE_URL`. Run migrations, cleanup, or other destructive test setup only after these checks pass. Create the test database separately before integration tests are introduced.
 
 Generate the Prisma Client and verify the database connection:
