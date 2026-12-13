@@ -6,8 +6,10 @@ import {
   RegistrationServiceError,
 } from './services/auth.service.js'
 import { ReadingServiceError } from './services/readings.service.js'
+import { ReportServiceError } from './services/reports.service.js'
 import { createAuthRouter } from './routes/auth.routes.js'
 import { createReadingsRouter } from './routes/readings.routes.js'
+import { createReportsRouter } from './routes/reports.routes.js'
 
 const app = express()
 const clientOrigin = process.env.CLIENT_ORIGIN
@@ -26,6 +28,7 @@ app.get('/api/health', (req, res) => {
 
 app.use('/api/auth', createAuthRouter({ clientOrigin }))
 app.use('/api/readings', createReadingsRouter({ clientOrigin }))
+app.use('/api/reports', createReportsRouter({ clientOrigin }))
 
 app.use((error, req, res, next) => {
   if (res.headersSent) {
@@ -48,6 +51,10 @@ app.use((error, req, res, next) => {
       SLOT_ALREADY_EXISTS: 409,
     }[error.code] ?? 400
     return res.status(status).json({ code: error.code, error: error.message })
+  }
+
+  if (error instanceof ReportServiceError) {
+    return res.status(400).json({ code: error.code, error: error.message })
   }
 
   if (error?.type === 'entity.parse.failed') {

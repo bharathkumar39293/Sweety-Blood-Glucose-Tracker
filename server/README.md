@@ -54,6 +54,12 @@ All reading endpoints require the authenticated `access_token` cookie. `GET /api
 
 Valid `timeSlot` values are `MORNING`, `AFTER_BREAKFAST`, `AFTER_LUNCH`, and `AFTER_DINNER`. Dates are date-only values stored at UTC midnight; future-date validation uses the current UTC calendar date. Values must be whole numbers from 40 through 600 mg/dl. A user can have only one reading per slot per date and no more than four readings per date.
 
+## Glucose reports API
+
+`GET /api/reports?date=YYYY-MM-DD` requires authentication and returns daily, month-to-date, and previous-month summaries for the authenticated user. The optional `date` selects the daily report and defaults to the current UTC date. Month-to-date covers the first day of the current UTC month through today; previous month covers the complete previous UTC calendar month. Date filters use UTC date-only boundaries.
+
+Each period returns `highest`, `lowest`, `average` (rounded to one decimal place), and `count`. Empty periods return `null` for the three glucose metrics and `0` for `count`; the daily report also returns an empty `readings` array. The daily report includes each reading's date, time slot, value, and ID.
+
 Integration-test setup must perform all safety checks before constructing a Prisma client or opening any database connection. Require `NODE_ENV=test` and `TEST_DATABASE_URL`; fail if either is missing or malformed. Parse the test URL and require its database name to be exactly `sweety_glucose_test`; reject a URL that matches `DATABASE_URL` or targets `sweety_glucose`. Never fall back to `DATABASE_URL`. Run migrations, cleanup, or other destructive test setup only after these checks pass. Create the test database separately before integration tests are introduced.
 
 Generate the Prisma Client and verify the database connection:
