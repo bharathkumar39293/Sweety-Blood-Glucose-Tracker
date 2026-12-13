@@ -60,6 +60,12 @@ Valid `timeSlot` values are `MORNING`, `AFTER_BREAKFAST`, `AFTER_LUNCH`, and `AF
 
 Each period returns `highest`, `lowest`, `average` (rounded to one decimal place), and `count`. Empty periods return `null` for the three glucose metrics and `0` for `count`; the daily report also returns an empty `readings` array. The daily report includes each reading's date, time slot, value, and ID.
 
+## Demo seed data
+
+After applying migrations, run `npm run db:seed` from the `server` directory. It creates or updates the synthetic `demo@sweety.example.test` account (password `Sweety-Demo-2026!`) and inserts ten sample readings. Re-running it skips readings that already exist and never deletes readings.
+
+For safety, the script requires `NODE_ENV=development`, a local PostgreSQL host, and a database named exactly `sweety_glucose`; it refuses test or production configurations. These credentials are for local assessment use only.
+
 Integration-test setup must perform all safety checks before constructing a Prisma client or opening any database connection. Require `NODE_ENV=test` and `TEST_DATABASE_URL`; fail if either is missing or malformed. Parse the test URL and require its database name to be exactly `sweety_glucose_test`; reject a URL that matches `DATABASE_URL` or targets `sweety_glucose`. Never fall back to `DATABASE_URL`. Run migrations, cleanup, or other destructive test setup only after these checks pass. Create the test database separately before integration tests are introduced.
 
 Generate the Prisma Client and verify the database connection:

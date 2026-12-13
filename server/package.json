@@ -7,6 +7,7 @@
   "scripts": {
     "start": "node src/server.js",
     "db:check": "node src/scripts/check-db.js",
+    "db:seed": "node src/scripts/seed-demo.js",
     "prisma:generate": "prisma generate"
   },
   "keywords": [],

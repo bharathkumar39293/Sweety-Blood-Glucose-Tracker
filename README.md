@@ -55,7 +55,10 @@ npm install
 npm run prisma:generate
 npx prisma migrate deploy
 npm run db:check
+npm run db:seed
 ```
+
+The repeatable seed creates a synthetic account (`demo@sweety.example.test`, password `Sweety-Demo-2026!`) and sample readings. It only runs against the local `sweety_glucose` database in development mode, and it does not delete or overwrite existing readings.
 
 Start the API in this terminal:
 
@@ -118,4 +121,4 @@ Screenshots use synthetic demo data:
 - Month-to-date covers the first day of the current UTC month through the current UTC date. The previous-month report covers the entire preceding UTC calendar month.
 - Empty report periods show no readings, with null glucose metrics and a count of zero; the interface displays these metrics as dashes.
 - The application is for personal tracking and does not provide medical diagnosis or treatment advice.
-- A demo-user/sample-reading seed script and automated PostgreSQL integration tests are not currently included; add them before final assessment submission if required.
+- Automated PostgreSQL integration tests are not currently included.
