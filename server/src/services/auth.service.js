@@ -1,5 +1,8 @@
 import { prisma } from '../config/prisma.js'
-import { hashPassword as defaultHashPassword } from '../utils/password.js'
+import {
+  hashPassword as defaultHashPassword,
+  verifyPassword as defaultVerifyPassword,
+} from '../utils/password.js'
 
 const MAX_NAME_CODE_POINTS = 100
 const MAX_EMAIL_LENGTH = 254
@@ -15,6 +18,14 @@ export class RegistrationServiceError extends Error {
   constructor(code, message) {
     super(message)
     this.name = 'RegistrationServiceError'
+    this.code = code
+  }
+}
+
+export class LoginServiceError extends Error {
+  constructor(code, message) {
+    super(message)
+    this.name = 'LoginServiceError'
     this.code = code
   }
 }
@@ -121,4 +132,67 @@ export function createRegistrationService({
   return { registerUser }
 }
 
+export function createLoginService({
+  prismaClient,
+  passwordVerifier = defaultVerifyPassword,
+} = {}) {
+  if (typeof prismaClient?.user?.findUnique !== 'function') {
+    throw new TypeError('A Prisma client with a user.findUnique method is required.')
+  }
+
+  if (typeof passwordVerifier !== 'function') {
+    throw new TypeError('A password verification function is required.')
+  }
+
+  async function loginUser(input) {
+    if (input === null || typeof input !== 'object' || Array.isArray(input)) {
+      throw new LoginServiceError('INVALID_CREDENTIALS', 'Invalid email or password.')
+    }
+
+    let email
+    try {
+      email = normalizeEmail(input.email)
+    } catch (error) {
+      if (error instanceof RegistrationServiceError && error.code === 'INVALID_EMAIL') {
+        throw new LoginServiceError('INVALID_CREDENTIALS', 'Invalid email or password.')
+      }
+
+      throw error
+    }
+
+    if (typeof input.password !== 'string') {
+      throw new LoginServiceError('INVALID_CREDENTIALS', 'Invalid email or password.')
+    }
+
+    const user = await prismaClient.user.findUnique({
+      where: { email },
+      select: { id: true, name: true, email: true, passwordHash: true },
+    })
+
+    if (!user) {
+      throw new LoginServiceError('INVALID_CREDENTIALS', 'Invalid email or password.')
+    }
+
+    let passwordMatches
+    try {
+      passwordMatches = await passwordVerifier(input.password, user.passwordHash)
+    } catch (error) {
+      if (error instanceof TypeError && PASSWORD_VALIDATION_MESSAGES.has(error.message)) {
+        throw new LoginServiceError('INVALID_CREDENTIALS', 'Invalid email or password.')
+      }
+
+      throw error
+    }
+
+    if (!passwordMatches) {
+      throw new LoginServiceError('INVALID_CREDENTIALS', 'Invalid email or password.')
+    }
+
+    return { id: user.id, name: user.name, email: user.email }
+  }
+
+  return { loginUser }
+}
+
 export const { registerUser } = createRegistrationService({ prismaClient: prisma })
+export const { loginUser } = createLoginService({ prismaClient: prisma })

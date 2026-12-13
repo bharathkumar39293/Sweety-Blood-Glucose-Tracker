@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { hashPassword } from '../utils/password.js'
 import {
+  createLoginService,
   createRegistrationService,
+  LoginServiceError,
   RegistrationServiceError,
 } from './auth.service.js'
 
@@ -22,6 +24,32 @@ function createTestService(createUser = async ({ data }) => ({
       },
     },
     passwordHasher,
+  })
+
+  return { service, calls }
+}
+
+function createTestLoginService({
+  user = {
+    id: 'user-id',
+    name: 'Sam Patient',
+    email: 'sam@example.com',
+    passwordHash: 'stored-hash',
+  },
+  findUser = async () => user,
+  passwordVerifier = async () => true,
+} = {}) {
+  const calls = []
+  const service = createLoginService({
+    prismaClient: {
+      user: {
+        async findUnique(args) {
+          calls.push(args)
+          return findUser(args)
+        },
+      },
+    },
+    passwordVerifier,
   })
 
   return { service, calls }
@@ -201,6 +229,99 @@ test('propagates other Prisma errors unchanged', async () => {
       email: 'sam@example.com',
       password: 'valid-password',
     }),
+    (error) => error === prismaError,
+  )
+})
+
+test('logs in with a normalized email and returns only public user fields', async () => {
+  const { service, calls } = createTestLoginService()
+  const result = await service.loginUser({
+    email: '  Sam@Example.com ',
+    password: 'valid-password',
+  })
+
+  assert.deepEqual(result, {
+    id: 'user-id',
+    name: 'Sam Patient',
+    email: 'sam@example.com',
+  })
+  assert.deepEqual(calls, [{
+    where: { email: 'sam@example.com' },
+    select: { id: true, name: true, email: true, passwordHash: true },
+  }])
+  assert.equal('passwordHash' in result, false)
+})
+
+test('rejects unknown users and incorrect passwords with the same error', async () => {
+  const unknownUser = createTestLoginService({ user: null })
+  const wrongPassword = createTestLoginService({
+    passwordVerifier: async () => false,
+  })
+
+  for (const service of [unknownUser.service, wrongPassword.service]) {
+    await assert.rejects(
+      service.loginUser({ email: 'sam@example.com', password: 'valid-password' }),
+      (error) => {
+        assert.ok(error instanceof LoginServiceError)
+        assert.equal(error.code, 'INVALID_CREDENTIALS')
+        assert.equal(error.message, 'Invalid email or password.')
+        return true
+      },
+    )
+  }
+})
+
+test('maps malformed login emails to the same generic invalid-credentials error', async () => {
+  const malformedEmail = createTestLoginService()
+  const incorrectPassword = createTestLoginService({
+    passwordVerifier: async () => false,
+  })
+  const errors = []
+
+  for (const [service, input] of [
+    [malformedEmail.service, { email: 'not-an-email', password: 'valid-password' }],
+    [incorrectPassword.service, { email: 'sam@example.com', password: 'wrong-password' }],
+  ]) {
+    await assert.rejects(service.loginUser(input), (error) => {
+      errors.push({ code: error.code, message: error.message })
+      return error instanceof LoginServiceError
+    })
+  }
+
+  assert.deepEqual(errors, [
+    { code: 'INVALID_CREDENTIALS', message: 'Invalid email or password.' },
+    { code: 'INVALID_CREDENTIALS', message: 'Invalid email or password.' },
+  ])
+  assert.equal(malformedEmail.calls.length, 0)
+})
+
+test('maps invalid password input to generic invalid credentials', async () => {
+  const { service } = createTestLoginService({
+    passwordVerifier: async () => {
+      throw new TypeError('Password must contain at least 8 characters.')
+    },
+  })
+
+  await assert.rejects(
+    service.loginUser({ email: 'sam@example.com', password: 'short' }),
+    (error) => {
+      assert.ok(error instanceof LoginServiceError)
+      assert.equal(error.code, 'INVALID_CREDENTIALS')
+      return true
+    },
+  )
+})
+
+test('propagates login database errors unchanged', async () => {
+  const prismaError = new Error('Database unavailable')
+  const { service } = createTestLoginService({
+    findUser: async () => {
+      throw prismaError
+    },
+  })
+
+  await assert.rejects(
+    service.loginUser({ email: 'sam@example.com', password: 'valid-password' }),
     (error) => error === prismaError,
   )
 })
