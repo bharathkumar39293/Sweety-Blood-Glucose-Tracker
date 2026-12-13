@@ -72,6 +72,7 @@ function isEmailUniqueConstraintError(error) {
 
   const target = error.meta?.target
   return (
+    error.meta?.modelName === 'User' ||
     target === 'email' ||
     target === 'User_email_key' ||
     (Array.isArray(target) && target.length === 1 && target[0] === 'email')

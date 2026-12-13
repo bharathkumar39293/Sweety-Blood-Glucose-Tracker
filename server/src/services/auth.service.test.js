@@ -198,6 +198,32 @@ test('maps an email-specific Prisma P2002 to EMAIL_ALREADY_REGISTERED', async ()
   )
 })
 
+test('maps Prisma PostgreSQL adapter user P2002 errors to EMAIL_ALREADY_REGISTERED', async () => {
+  const duplicateError = Object.assign(new Error('Unique constraint failed'), {
+    code: 'P2002',
+    meta: {
+      driverAdapterError: { cause: { constraint: 'User_email_key' } },
+      modelName: 'User',
+    },
+  })
+  const { service } = createTestService(async () => {
+    throw duplicateError
+  })
+
+  await assert.rejects(
+    service.registerUser({
+      name: 'Sam',
+      email: 'sam@example.com',
+      password: 'valid-password',
+    }),
+    (error) => {
+      assert.ok(error instanceof RegistrationServiceError)
+      assert.equal(error.code, 'EMAIL_ALREADY_REGISTERED')
+      return true
+    },
+  )
+})
+
 test('propagates unrelated Prisma unique-constraint errors unchanged', async () => {
   const prismaError = Object.assign(new Error('Another unique constraint failed'), {
     code: 'P2002',
